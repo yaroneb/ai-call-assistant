@@ -159,7 +159,7 @@ async def process_audio(websocket: WebSocket, audio_buffer: AudioBuffer, session
         
         chat_completion = client.chat.completions.create(
             messages=messages,
-            model="mixtral-8x7b-32768",
+            model="llama-3.3-70b-versatile",
         )
         
         ai_response = chat_completion.choices[0].message.content
