@@ -108,16 +108,10 @@ async def process_audio(websocket: WebSocket, audio_buffer: AudioBuffer, session
         # Récupérer l'audio accumulé
         audio_data = audio_buffer.get_audio()
         
-        # Sauvegarder temporairement en WAV
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as temp_file:
-            # Créer un fichier WAV valide
-            with wave.open(temp_file.name, 'wb') as wav_file:
-                wav_file.setnchannels(1)  # Mono
-                wav_file.setsampwidth(2)  # 16-bit
-                wav_file.setframerate(16000)  # 16kHz (standard téléphonie)
-                wav_file.writeframes(audio_data)
-            
-            temp_path = temp_file.name
+# Sauvegarder temporairement
+with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as temp_file:
+    temp_file.write(audio_data)
+    temp_path = temp_file.name
         
         # Notifier que le traitement commence
         await websocket.send_json({
