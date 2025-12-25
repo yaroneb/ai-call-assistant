@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Test WebSocket Téléphonie</title>
+    <style>
+        body { font-family: Arial; max-width: 800px; margin: 50px auto; padding: 20px; }
+        button { padding: 15px 30px; font-size: 16px; margin: 10px; cursor: pointer; }
+        #log { background: #f5f5f5; padding: 15px; height: 400px; overflow-y: auto; border: 1px solid #ccc; }
+        .info { color: blue; }
+        .success { color: green; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Test WebSocket IA Téléphonie</h1>
+    <button id="connectBtn">Se connecter</button>
+    <button id="recordBtn" disabled>🎤 Enregistrer et envoyer</button>
+    <button id="clearBtn">Effacer logs</button>
+    
+    <h3>📋 Logs :</h3>
+    <div id="log"></div>
+
+    <script>
+        const WS_URL = 'wss://ai-telephony-server.onrender.com/ws/call'; // ⚠️ REMPLACEZ ICI
+        
+        let ws = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        
+        const log = document.getElementById('log');
+        const connectBtn = document.getElementById('connectBtn');
+        const recordBtn = document.getElementById('recordBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        
+        function addLog(message, type = 'info') {
+            const time = new Date().toLocaleTimeString();
+            log.innerHTML += `<div class="${type}">[${time}] ${message}</div>`;
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        connectBtn.onclick = () => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.close();
+                connectBtn.textContent = 'Se connecter';
+                recordBtn.disabled = true;
+                addLog('Déconnexion...', 'info');
+                return;
+            }
+            
+            addLog('Connexion au serveur...', 'info');
+            ws = new WebSocket(WS_URL);
+            
+            ws.onopen = () => {
+                addLog('✅ Connecté au serveur WebSocket', 'success');
+                connectBtn.textContent = 'Se déconnecter';
+                recordBtn.disabled = false;
+            };
+            
+            ws.onmessage = (event) => {
+                const message = JSON.parse(event.data);
+                
+                switch(message.type) {
+                    case 'connected':
+                        addLog(`📞 Session: ${message.session_id}`, 'success');
+                        break;
+                    
+                    case 'processing':
+                        addLog(`⏳ ${message.message}`, 'info');
+                        break;
+                    
+                    case 'transcription':
+                        addLog(`🎤 Transcription: "${message.text}"`, 'success');
+                        break;
+                    
+                    case 'ai_response':
+                        addLog(`🤖 IA: "${message.text}"`, 'success');
+                        break;
+                    
+                    case 'audio_response':
+                        addLog('🔊 Audio reçu, lecture...', 'success');
+                        playAudio(message.data);
+                        break;
+                    
+                    case 'error':
+                        addLog(`❌ Erreur: ${message.message}`, 'error');
+                        break;
+                    
+                    default:
+                        addLog(`📨 Message: ${JSON.stringify(message)}`, 'info');
+                }
+            };
+            
+            ws.onerror = (error) => {
+                addLog('❌ Erreur WebSocket', 'error');
+                console.error(error);
+            };
+            
+            ws.onclose = () => {
+                addLog('📴 Déconnecté', 'info');
+                connectBtn.textContent = 'Se connecter';
+                recordBtn.disabled = true;
+            };
+        };
+        
+        recordBtn.onclick = async () => {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+                // Démarrer enregistrement
+                try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+    audio: {
+        sampleRate: 16000,
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true
+    }
+});
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    
+                    mediaRecorder.ondataavailable = (event) => {
+                        audioChunks.push(event.data);
+                    };
+                    
+                    mediaRecorder.onstop = async () => {
+                        addLog('📤 Envoi de l\'audio au serveur...', 'info');
+                        
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const arrayBuffer = await audioBlob.arrayBuffer();
+                        const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+                        
+                        // Envoyer l'audio
+                        ws.send(JSON.stringify({
+                            type: 'audio_chunk',
+                            data: base64
+                        }));
+                        
+                        // Signaler fin de parole
+                        ws.send(JSON.stringify({
+                            type: 'audio_end'
+                        }));
+                        
+                        addLog('✅ Audio envoyé', 'success');
+                    };
+                    
+                    mediaRecorder.start();
+                    recordBtn.textContent = '⏹️ Arrêter';
+                    recordBtn.style.background = '#f44336';
+                    addLog('🔴 Enregistrement...', 'info');
+                } catch (error) {
+                    addLog(`❌ Erreur micro: ${error.message}`, 'error');
+                }
+            } else {
+                // Arrêter enregistrement
+                mediaRecorder.stop();
+                recordBtn.textContent = '🎤 Enregistrer et envoyer';
+                recordBtn.style.background = '';
+                addLog('⏸️ Enregistrement arrêté', 'info');
+            }
+        };
+        
+        clearBtn.onclick = () => {
+            log.innerHTML = '';
+        };
+        
+        function playAudio(base64Data) {
+            const byteCharacters = atob(base64Data);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            const audioBlob = new Blob([byteArray], { type: 'audio/mp3' });
+            const audioUrl = URL.createObjectURL(audioBlob);
+            const audio = new Audio(audioUrl);
+            audio.play();
+            addLog('🎵 Lecture audio terminée', 'success');
+        }
+    </script>
+</body>
+</html>
