@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Assistant Vocal IA</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            font-size: 16px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        #recordBtn {
+            background: #4CAF50;
+            color: white;
+        }
+        #recordBtn.recording {
+            background: #f44336;
+        }
+        #status {
+            text-align: center;
+            margin: 20px 0;
+            color: #666;
+        }
+        #response {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Assistant Vocal IA</h1>
+        <button id="recordBtn">Commencer l'enregistrement</button>
+        <div id="status">Prêt à enregistrer</div>
+        <div id="response">
+            <h3>Réponse de l'IA :</h3>
+            <p id="responseText"></p>
+            <audio id="audioPlayer" controls style="width: 100%; margin-top: 10px;"></audio>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://ai-call-assistant-abcd.onrender.com';
+        let mediaRecorder;
+        let audioChunks = [];
+
+        const recordBtn = document.getElementById('recordBtn');
+        const status = document.getElementById('status');
+        const response = document.getElementById('response');
+        const responseText = document.getElementById('responseText');
+        const audioPlayer = document.getElementById('audioPlayer');
+
+        recordBtn.addEventListener('click', async () => {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+                // Démarrer l'enregistrement
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (event) => {
+                    audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstop = async () => {
+                    status.textContent = 'Traitement en cours...';
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                    
+                    const formData = new FormData();
+                    formData.append('file', audioBlob, 'audio.wav');
+
+                    try {
+                        const res = await fetch(`${API_URL}/process-audio`, {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        if (res.ok) {
+                            const audioBlob = await res.blob();
+                            const audioUrl = URL.createObjectURL(audioBlob);
+                            audioPlayer.src = audioUrl;
+                            response.style.display = 'block';
+                            responseText.textContent = 'Audio généré avec succès !';
+                            status.textContent = 'Terminé ! Écoutez la réponse ci-dessous.';
+                        } else {
+                            status.textContent = 'Erreur lors du traitement';
+                        }
+                    } catch (error) {
+                        status.textContent = 'Erreur: ' + error.message;
+                    }
+                };
+
+                mediaRecorder.start();
+                recordBtn.textContent = 'Arrêter l\'enregistrement';

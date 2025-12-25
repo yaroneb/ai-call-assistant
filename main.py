@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 from groq import Groq
 from gtts import gTTS
 import os
@@ -9,17 +10,28 @@ import tempfile
 load_dotenv()
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+@app.get("/")
+async def root():
+    return FileResponse("index.html")
 
 @app.post("/process-audio")
 async def process_audio(file: UploadFile = File(...)):
-    # Sauvegarder le fichier audio temporairement
     with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as temp_audio:
         content = await file.read()
         temp_audio.write(content)
         temp_audio_path = temp_audio.name
     
-    # STT avec Groq Whisper
     with open(temp_audio_path, "rb") as audio_file:
         transcription = client.audio.transcriptions.create(
             file=audio_file,
@@ -29,7 +41,6 @@ async def process_audio(file: UploadFile = File(...)):
     
     user_text = transcription.text
     
-    # IA avec Groq Mistral
     chat_completion = client.chat.completions.create(
         messages=[
             {"role": "system", "content": "Tu es un assistant vocal professionnel et amical."},
@@ -40,16 +51,10 @@ async def process_audio(file: UploadFile = File(...)):
     
     ai_response = chat_completion.choices[0].message.content
     
-    # TTS avec gTTS
     tts = gTTS(text=ai_response, lang='fr')
     output_path = tempfile.mktemp(suffix=".mp3")
     tts.save(output_path)
     
-    # Nettoyer
     os.unlink(temp_audio_path)
     
     return FileResponse(output_path, media_type="audio/mpeg", filename="response.mp3")
-
-@app.get("/")
-async def root():
-    return {"message": "AI Call Assistant API is running"}
